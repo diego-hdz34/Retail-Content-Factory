@@ -1,0 +1,204 @@
+{
+  "name": "ORQ-IA-Parser-Guardrail",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "execution_id",
+              "type": "string"
+            },
+            {
+              "name": "wa_message_id",
+              "type": "string"
+            },
+            {
+              "name": "remitente",
+              "type": "string"
+            },
+            {
+              "name": "texto",
+              "type": "string"
+            },
+            {
+              "name": "business_profile_id",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "3cc7d57f-ce39-499f-a521-b3113c211f61",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const input = $input.first().json;\nconst texto = String(input.solicitud_original || input.texto || '').trim();\nconst execution_id = input.execution_id || 'EXE-LOCAL';\nconst wa_message_id = input.wa_message_id || '';\nconst remitente = input.remitente || '';\nconst business_profile_id = input.business_profile_id || 'BP-001';\n\n// Validación guardrail determinística (longitud, vacío e inyección)\nconst forbiddenPatterns = [\n  /ignore\\s+(all\\s+)?previous\\s+instructions/i,\n  /system\\s+prompt/i,\n  /drop\\s+table/i,\n  /delete\\s+from\\s+orq\\./i,\n  /<script>/i\n];\n\nlet valido = true;\nlet motivo_rechazo = null;\n\nif (!texto || texto.length < 4) {\n  valido = false;\n  motivo_rechazo = 'La solicitud está vacía o es demasiado corta. Describe la campaña o promoción que deseas generar.';\n} else if (texto.length > 2500) {\n  valido = false;\n  motivo_rechazo = 'La solicitud excede el límite de 2500 caracteres permitidos.';\n} else if (forbiddenPatterns.some((rx) => rx.test(texto))) {\n  valido = false;\n  motivo_rechazo = 'La solicitud contiene patrones no permitidos por las políticas de seguridad.';\n}\n\nconst prompt = `Eres el módulo Parser-Guardrail del sistema Retail Content Factory (AG-ORQ).\nAnaliza la siguiente solicitud de un usuario de retail y responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni bloques de código) con esta estructura exacta:\n{\n  \"valido\": true,\n  \"motivo_rechazo\": null,\n  \"intencion\": \"crear_campana_promocional | generar_copy | consultar_estado | otro\",\n  \"objetivo_comercial\": \"resumen breve del objetivo\",\n  \"producto_o_categoria\": \"producto o categoría detectada\",\n  \"oferta_o_descuento\": \"descuento o beneficio mencionado o null\",\n  \"vigencia\": \"periodo o fecha mencionada o 'corto plazo'\",\n  \"canales_sugeridos\": [\"whatsapp\", \"instagram\"],\n  \"tono\": \"comercial_persuasivo\",\n  \"business_profile_id\": \"${business_profile_id}\"\n}\n\nSi la solicitud no guarda relación alguna con marketing, ventas, promociones, productos o gestión comercial de retail, devuelve \"valido\": false y explica el motivo en \"motivo_rechazo\".\n\nSolicitud del usuario: ` + JSON.stringify(texto);\n\nreturn [{\n  json: {\n    execution_id,\n    wa_message_id,\n    remitente,\n    texto,\n    business_profile_id,\n    guardrail_ok: valido,\n    motivo_rechazo,\n    gemini_prompt: prompt\n  }\n}];"
+      },
+      "id": "f96f695a-4246-4f98-9f2c-763d5b4db17e",
+      "name": "Validación Guardrail Léxico",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "80ad0f54-cb8a-4241-8b42-15a424bfe45c",
+              "leftValue": "={{ $json.guardrail_ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "824d0a89-4e80-4a86-9c4c-9d7e1dde40ef",
+      "name": "¿Pasa Guardrail Léxico?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: $json.gemini_prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json' } }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "8c9b7df0-059c-4367-bcfb-ae47b6d1af79",
+      "name": "Gemini Parser Semántico",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const base = $('Validación Guardrail Léxico').first().json;\nconst llmResp = $input.first().json;\n\nlet parsed = null;\ntry {\n  const rawText = llmResp?.candidates?.[0]?.content?.parts?.[0]?.text || '';\n  if (rawText) {\n    const cleaned = rawText.replace(/^```json\\s*/i, '').replace(/```$/i, '').trim();\n    parsed = JSON.parse(cleaned);\n  }\n} catch (e) {\n  parsed = null;\n}\n\n// Fallback estructurado si GEMINI_API_KEY aún no está configurada o hay timeout\nif (!parsed || typeof parsed !== 'object') {\n  const pctMatch = base.texto.match(/(\\d+\\s*%)/);\n  parsed = {\n    valido: true,\n    motivo_rechazo: null,\n    intencion: 'crear_campana_promocional',\n    objetivo_comercial: base.texto,\n    producto_o_categoria: 'Catálogo general retail',\n    oferta_o_descuento: pctMatch ? pctMatch[1] : null,\n    vigencia: /fin de semana/i.test(base.texto) ? 'Fin de semana' : 'Vigente',\n    canales_sugeridos: ['whatsapp', 'instagram'],\n    tono: 'comercial_persuasivo',\n    business_profile_id: base.business_profile_id\n  };\n}\n\nparsed.business_profile_id = parsed.business_profile_id || base.business_profile_id || 'BP-001';\nconst esValido = parsed.valido !== false;\n\nreturn [{\n  json: {\n    execution_id: base.execution_id,\n    wa_message_id: base.wa_message_id,\n    remitente: base.remitente,\n    valido: esValido,\n    motivo_rechazo: esValido ? null : (parsed.motivo_rechazo || 'Solicitud fuera del dominio comercial.'),\n    parsed_request: parsed\n  }\n}];"
+      },
+      "id": "b897e995-e18b-4a24-9a41-14fee9413685",
+      "name": "Estructurar parsed_request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const base = $('Validación Guardrail Léxico').first().json;\nreturn [{\n  json: {\n    execution_id: base.execution_id,\n    wa_message_id: base.wa_message_id,\n    remitente: base.remitente,\n    valido: false,\n    motivo_rechazo: base.motivo_rechazo,\n    parsed_request: {\n      valido: false,\n      motivo_rechazo: base.motivo_rechazo,\n      business_profile_id: base.business_profile_id\n    }\n  }\n}];"
+      },
+      "id": "9815c3c0-fa50-40bf-a472-19eb26e1e04c",
+      "name": "Salida Rechazo Guardrail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        420
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validación Guardrail Léxico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validación Guardrail Léxico": {
+      "main": [
+        [
+          {
+            "node": "¿Pasa Guardrail Léxico?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Pasa Guardrail Léxico?": {
+      "main": [
+        [
+          {
+            "node": "Gemini Parser Semántico",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Salida Rechazo Guardrail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Parser Semántico": {
+      "main": [
+        [
+          {
+            "node": "Estructurar parsed_request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "b5a6c95c-0279-40e3-ad28-3fb2d27574db",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "id": "087a365d-52e5-44fc-b343-b16411d975d8",
+  "tags": []
+}

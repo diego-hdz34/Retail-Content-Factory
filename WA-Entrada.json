@@ -1,0 +1,594 @@
+{
+  "name": "WA-Entrada · Canal WhatsApp (AG-ORQ)",
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "connections": {
+    "WhatsApp Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalizar mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar mensaje": {
+      "main": [
+        [
+          {
+            "node": "¿Número autorizado? (SQL)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Número autorizado? (SQL)": {
+      "main": [
+        [
+          {
+            "node": "¿Autorizado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Autorizado?": {
+      "main": [
+        [
+          {
+            "node": "Registrar mensaje (fn_registrar_mensaje)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respuesta: no_autorizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar mensaje (fn_registrar_mensaje)": {
+      "main": [
+        [
+          {
+            "node": "¿Duplicado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Duplicado?": {
+      "main": [
+        [
+          {
+            "node": "Detener (F9: mensaje repetido)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Es texto?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es texto?": {
+      "main": [
+        [
+          {
+            "node": "Respuesta: recibido",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar esperando_aclaracion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar esperando_aclaracion": {
+      "main": [
+        [
+          {
+            "node": "Respuesta: aclaracion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respuesta: recibido": {
+      "main": [
+        [
+          {
+            "node": "Respuesta lista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respuesta: aclaracion": {
+      "main": [
+        [
+          {
+            "node": "Respuesta lista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respuesta: no_autorizado": {
+      "main": [
+        [
+          {
+            "node": "Respuesta lista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Pasar al motor?": {
+      "main": [
+        [
+          {
+            "node": "Entrega al motor ORQ (pendiente Arturo)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respuesta lista": {
+      "main": [
+        [
+          {
+            "node": "Enviar por WA-Salida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar por WA-Salida": {
+      "main": [
+        [
+          {
+            "node": "¿Pasar al motor?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## WA-Entrada · canal WhatsApp (AG-ORQ)\n1. Normaliza el mensaje y descarta avisos de estado.\n2. Valida el número contra orq.numeros_autorizados.\n3. Registra con orq.fn_registrar_mensaje (idempotencia F9).\n4. Responde recibido / aclaracion / no_autorizado a través de WA-Salida.\n5. Entrega execution_id + texto al motor de Arturo.\n\nCredenciales: SUPABASE-ORQ, WhatsApp Trigger AG-ORQ.",
+        "height": 240,
+        "width": 520
+      },
+      "id": "cd2c4baa-0ada-403e-8062-d8ad66f36adf",
+      "name": "Nota WA-Entrada",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "id": "94e70742-21fd-4533-bfcf-6f5337352ad5",
+      "name": "WhatsApp Trigger",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        48,
+        464
+      ],
+      "webhookId": "1a776481-33a9-461a-8357-931c1739d1d5",
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "",
+          "name": "WhatsApp Trigger AG-ORQ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Convierte el evento de Meta en un registro estándar por cada mensaje entrante.\n// Los avisos de estado (entregado/leído) no traen \"messages\" y se descartan aquí:\n// si no hay mensajes, el nodo devuelve [] y el flujo termina sin hacer nada.\nconst salida = [];\n$input.all().forEach((item, idx) => {\n  const v = item.json;\n  const mensajes = Array.isArray(v.messages) ? v.messages : [];\n  const contactos = Array.isArray(v.contacts) ? v.contacts : [];\n  for (const m of mensajes) {\n    const tipo = m.type || 'desconocido';\n    const cuerpo = tipo === 'text' ? String(m.text?.body ?? '').trim() : '';\n    const contacto = contactos.find(c => c.wa_id === m.from);\n    salida.push({\n      json: {\n        wa_message_id: m.id,\n        remitente: String(m.from ?? '').replace(/\\D/g, ''),   // solo dígitos, como en orq.numeros_autorizados\n        texto: cuerpo || `[mensaje no textual: ${tipo}]`,     // texto es NOT NULL en orq.mensajes_procesados\n        tipo,\n        es_texto: tipo === 'text' && cuerpo.length > 0,\n        recibido_en: new Date(Number(m.timestamp) * 1000).toISOString(),\n        nombre_perfil: contacto?.profile?.name ?? null,\n        phone_number_id: v.metadata?.phone_number_id ?? null,\n      },\n      pairedItem: { item: idx },\n    });\n  }\n});\nreturn salida;"
+      },
+      "id": "90a22259-8feb-45ef-9971-c1fa4edf11cd",
+      "name": "Normalizar mensaje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT orq.fn_numero_autorizado($1) AS autorizado;",
+        "options": {
+          "queryReplacement": "={{ [ $json.remitente ] }}"
+        }
+      },
+      "id": "a61f088a-b35f-48c0-985a-9b166709f4fd",
+      "name": "¿Número autorizado? (SQL)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        464
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "SUPABASE-ORQ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "14ad0bed-c7fd-4352-aa89-fdc3b5d8dae4",
+              "leftValue": "={{ $json.autorizado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5bd34fe7-c995-46f9-abca-17bd52e7d025",
+      "name": "¿Autorizado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        704,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM orq.fn_registrar_mensaje($1, $2, $3, $4::timestamptz);",
+        "options": {
+          "queryReplacement": "={{ [ $('Normalizar mensaje').item.json.wa_message_id, $('Normalizar mensaje').item.json.remitente, $('Normalizar mensaje').item.json.texto, $('Normalizar mensaje').item.json.recibido_en ] }}"
+        }
+      },
+      "id": "813d34b9-51a3-4d0d-98e2-db7d70a65105",
+      "name": "Registrar mensaje (fn_registrar_mensaje)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        928,
+        368
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "SUPABASE-ORQ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "a0df0823-69ce-49c1-9b5e-5268ee07b7e4",
+              "leftValue": "={{ $json.es_duplicado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "48369fcb-4f98-4740-88ac-173bc41f1b9b",
+      "name": "¿Duplicado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1152,
+        368
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "19bd457f-3f87-4933-a7ea-adbcec70b219",
+      "name": "Detener (F9: mensaje repetido)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "54fa76be-c1be-4722-a130-9345b461da3d",
+              "leftValue": "={{ $('Normalizar mensaje').item.json.es_texto }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5312fba2-b81d-46af-b7b4-93727655299e",
+      "name": "¿Es texto?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const n = $('Normalizar mensaje').item.json;\nconst exe = $('Registrar mensaje (fn_registrar_mensaje)').item.json.execution_id;\nreturn { json: {\n  execution_id: exe,\n  destinatario: n.remitente,\n  tipo: 'recibido',\n  texto: `¡Recibido! Tu solicitud quedó registrada con el código ${exe}. Estoy preparando la publicación y te aviso por aquí cuando esté lista.`,\n}};"
+      },
+      "id": "2b83699d-c54e-4c86-ab7a-e7c77839b7b3",
+      "name": "Respuesta: recibido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1584,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE orq.ejecuciones SET estado = 'esperando_aclaracion' WHERE execution_id = $1 RETURNING execution_id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Registrar mensaje (fn_registrar_mensaje)').item.json.execution_id ] }}"
+        }
+      },
+      "id": "f5bfb396-c3d5-4abc-ad4f-4b92304c0079",
+      "name": "Marcar esperando_aclaracion",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1584,
+        528
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "SUPABASE-ORQ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const n = $('Normalizar mensaje').item.json;\nconst exe = $('Registrar mensaje (fn_registrar_mensaje)').item.json.execution_id;\nreturn { json: {\n  execution_id: exe,\n  destinatario: n.remitente,\n  tipo: 'aclaracion',\n  // WA-Salida arma el texto final con esta pregunta y el código de la ejecución\n  pregunta: 'Recibí tu mensaje, pero por ahora solo puedo procesar solicitudes escritas. ¿Me la envías en texto?',\n}};"
+      },
+      "id": "ef3a11c7-04fc-40ee-8a88-f2b0b0cb4d01",
+      "name": "Respuesta: aclaracion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const n = $('Normalizar mensaje').item.json;\nreturn { json: {\n  execution_id: null,               // no se crea ejecución para números no autorizados\n  destinatario: n.remitente,\n  tipo: 'no_autorizado',\n  texto: 'Hola. Este número no está autorizado para enviar solicitudes a este sistema. Si crees que es un error, contacta al equipo del proyecto.',\n}};"
+      },
+      "id": "365e1e55-1e67-4d6b-a875-c4fce1cd2d48",
+      "name": "Respuesta: no_autorizado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        928,
+        640
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a124f6b3-8371-4f49-b315-ea93c0bf7152",
+      "name": "Respuesta lista",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2032,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "6981b520-3d97-45e0-a748-034229d7112a",
+              "leftValue": "={{ $('Respuesta lista').item.json.tipo }}",
+              "rightValue": "recibido",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e647b02a-f2fd-4a9b-a274-de7384766098",
+      "name": "¿Pasar al motor?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Paquete que WA-Entrada entrega al motor del orquestador.\n// Cuando exista el workflow de Arturo, este nodo se reemplaza por \"Execute Workflow\".\nconst n = $('Normalizar mensaje').item.json;\nreturn { json: {\n  execution_id: $('Respuesta lista').item.json.execution_id,\n  wa_message_id: n.wa_message_id,\n  remitente: n.remitente,\n  solicitud_original: n.texto,\n  recibido_en: n.recibido_en,\n}};"
+      },
+      "id": "805cd891-3365-4ebb-b7e8-5b601258699a",
+      "name": "Entrega al motor ORQ (pendiente Arturo)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        384
+      ]
+    },
+    {
+      "id": "1e352467-34d2-478e-b672-9b33f867fec8",
+      "name": "Enviar por WA-Salida",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2240,
+        464
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "WA-Salida · Mensajes al usuario (AG-ORQ)",
+          "mode": "list",
+          "value": "NvsgxorlDCIu2BFD"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "execution_id",
+              "id": "execution_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "destinatario",
+              "id": "destinatario",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "tipo",
+              "id": "tipo",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "datos",
+              "id": "datos",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "datos": "={{ $json.pregunta ? { pregunta: $json.pregunta } : {} }}",
+            "destinatario": "={{ $json.destinatario }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "tipo": "={{ $json.tipo }}"
+          }
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "active": false,
+  "meta": {}
+}

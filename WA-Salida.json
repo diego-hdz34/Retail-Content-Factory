@@ -1,0 +1,317 @@
+{
+  "name": "WA-Salida · Mensajes al usuario (AG-ORQ)",
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "connections": {
+    "Entrada (llamado por otro workflow)": {
+      "main": [
+        [
+          {
+            "node": "Armar mensaje (plantillas)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar mensaje (plantillas)": {
+      "main": [
+        [
+          {
+            "node": "¿Mensaje válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Mensaje válido?": {
+      "main": [
+        [
+          {
+            "node": "Enviar WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resultado: entrada inválida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Registrar mensaje saliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar mensaje saliente": {
+      "main": [
+        [
+          {
+            "node": "Resultado del envío",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "id": "b5cf1ed6-51b5-43e5-a8bc-3567fe9ac1a2",
+      "name": "Entrada (llamado por otro workflow)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "execution_id",
+              "type": "string"
+            },
+            {
+              "name": "destinatario",
+              "type": "string"
+            },
+            {
+              "name": "tipo",
+              "type": "string"
+            },
+            {
+              "name": "datos",
+              "type": "object"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "12782703-1345-4953-9c95-773017be06b8",
+      "name": "Armar mensaje (plantillas)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Plantillas de los 7 tipos de mensaje al usuario (CHECK de orq.mensajes_salientes).\n// Entrada: execution_id, destinatario, tipo y datos (objeto opcional con permalink, motivo, pregunta o texto_personalizado).\n// Ningún texto contiene datos de una industria: todo lo específico llega en \"datos\".\nconst TIPOS = ['recibido', 'en_proceso', 'aclaracion', 'publicado', 'error', 'escalamiento', 'no_autorizado'];\nconst e = $json;\nconst tipo = String(e.tipo ?? '').trim();\nconst destinatario = String(e.destinatario ?? '').replace(/\\D/g, '');\nconst exe = e.execution_id ? String(e.execution_id).trim() : null;\nlet datos = e.datos ?? {};\nif (typeof datos === 'string') { try { datos = JSON.parse(datos); } catch (err) { datos = {}; } }\nconst cod = exe ? ` (código ${exe})` : '';\n\nconst errores = [];\nif (!TIPOS.includes(tipo)) errores.push(`tipo inválido: \"${tipo}\"; debe ser uno de ${TIPOS.join(', ')}`);\nif (!/^[0-9]{8,15}$/.test(destinatario)) errores.push('destinatario inválido: solo dígitos con código de país, sin + ni 0 inicial');\nif (tipo !== 'no_autorizado' && !exe) errores.push('falta execution_id (solo no_autorizado puede ir sin él)');\nif (tipo === 'publicado' && !datos.permalink) errores.push('publicado requiere datos.permalink');\n\nconst plantillas = {\n  recibido: `¡Recibido! Tu solicitud quedó registrada${cod}. Estoy preparando la publicación y te aviso por aquí cuando esté lista.`,\n  en_proceso: `Estoy trabajando en tu publicación${cod}. Los agentes están preparando la idea, la imagen y el texto; te aviso cuando esté lista.`,\n  aclaracion: `${datos.pregunta || 'Necesito un poco más de información para preparar la publicación: ¿qué quieres promocionar y para cuándo?'}${cod}`,\n  publicado: `¡Listo! Tu publicación ya está en Instagram: ${datos.permalink}${cod}`,\n  error: `No pude completar tu publicación${cod}${datos.motivo ? ' porque ' + datos.motivo : ''}. No se publicó nada; puedes intentarlo de nuevo más tarde.`,\n  escalamiento: `Tu solicitud${cod} necesita revisión humana: el contenido no pasó la auditoría después de 2 correcciones. No se publicó nada; un miembro del equipo la revisará.`,\n  no_autorizado: 'Hola. Este número no está autorizado para enviar solicitudes a este sistema. Si crees que es un error, contacta al equipo del proyecto.',\n};\n\n// Diego puede mandar un texto redactado con IA (respuesta final); si viene, reemplaza la plantilla.\nconst texto = (datos.texto_personalizado && String(datos.texto_personalizado).trim()) || plantillas[tipo] || '';\n\nreturn { json: {\n  valido: errores.length === 0,\n  errores,\n  execution_id: exe,\n  destinatario,\n  tipo,\n  texto: texto.slice(0, 4096), // límite de texto de WhatsApp\n}};"
+      }
+    },
+    {
+      "id": "db66c6a3-c8d1-42e5-85ea-61b15233acae",
+      "name": "¿Mensaje válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valido }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "872e81f2-ea58-4aaa-8465-c566c5ff78f5",
+      "name": "Enviar WhatsApp",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "phoneNumberId": "1565959259924208",
+        "recipientPhoneNumber": "={{ $json.destinatario }}",
+        "textBody": "={{ $json.texto }}",
+        "additionalFields": {}
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "398078a0-f64e-4607-87eb-d72488f7764d",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp AG-ORQ"
+        }
+      }
+    },
+    {
+      "id": "3a9855ae-7da4-459c-82fc-312561dbf8c9",
+      "name": "Registrar mensaje saliente",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        960,
+        200
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO orq.mensajes_salientes (execution_id, destinatario, tipo, texto, wa_message_id)\nVALUES ($1, $2, $3, $4, $5)\nRETURNING id, execution_id, tipo, wa_message_id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Armar mensaje (plantillas)').item.json.execution_id, $('Armar mensaje (plantillas)').item.json.destinatario, $('Armar mensaje (plantillas)').item.json.tipo, $('Armar mensaje (plantillas)').item.json.texto, $('Enviar WhatsApp').item.json.messages?.[0]?.id ?? null ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "SUPABASE-ORQ"
+        }
+      }
+    },
+    {
+      "id": "395ed0ac-59fb-4586-873a-a7faeec81cda",
+      "name": "Resultado del envío",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        200
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r-enviado",
+              "name": "enviado",
+              "value": "={{ !!$json.wa_message_id }}",
+              "type": "boolean"
+            },
+            {
+              "id": "r-wamid",
+              "name": "wa_message_id",
+              "value": "={{ $json.wa_message_id ?? null }}",
+              "type": "string"
+            },
+            {
+              "id": "r-saliente",
+              "name": "saliente_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "r-exe",
+              "name": "execution_id",
+              "value": "={{ $('Armar mensaje (plantillas)').item.json.execution_id }}",
+              "type": "string"
+            },
+            {
+              "id": "r-tipo",
+              "name": "tipo",
+              "value": "={{ $('Armar mensaje (plantillas)').item.json.tipo }}",
+              "type": "string"
+            },
+            {
+              "id": "r-error",
+              "name": "error",
+              "value": "={{ $json.wa_message_id ? null : ($('Enviar WhatsApp').item.json.error?.message ?? 'WhatsApp no devolvió wamid') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2ca32e2f-d615-4fca-b2fe-45994d70e486",
+      "name": "Resultado: entrada inválida",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        420
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "i-enviado",
+              "name": "enviado",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "i-exe",
+              "name": "execution_id",
+              "value": "={{ $json.execution_id }}",
+              "type": "string"
+            },
+            {
+              "id": "i-tipo",
+              "name": "tipo",
+              "value": "={{ $json.tipo }}",
+              "type": "string"
+            },
+            {
+              "id": "i-error",
+              "name": "error",
+              "value": "={{ $json.errores.join('; ') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d8a93434-1324-4141-8090-0c9d934d6f3f",
+      "name": "Nota WA-Salida",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -120
+      ],
+      "parameters": {
+        "content": "## WA-Salida · mensajes al usuario (AG-ORQ)\nSub-workflow que cualquier workflow del orquestador llama para escribirle al usuario.\n\n**Entrada:** execution_id, destinatario, tipo y datos.\n**Tipos:** recibido, en_proceso, aclaracion, publicado (requiere datos.permalink), error (datos.motivo), escalamiento, no_autorizado.\n**datos.texto_personalizado** reemplaza la plantilla (respuesta redactada con IA).\n\n**Salida:** enviado, wa_message_id, saliente_id, execution_id, tipo y error.\nCada envío queda en orq.mensajes_salientes.",
+        "color": 4,
+        "width": 560,
+        "height": 260
+      }
+    }
+  ],
+  "pinData": {},
+  "active": false,
+  "meta": {}
+}

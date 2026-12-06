@@ -1,0 +1,146 @@
+{
+  "name": "ORQ-IA-Redactor-Cierre",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "execution_id",
+              "type": "string"
+            },
+            {
+              "name": "remitente",
+              "type": "string"
+            },
+            {
+              "name": "business_profile_id",
+              "type": "string"
+            },
+            {
+              "name": "texto_original",
+              "type": "string"
+            },
+            {
+              "name": "parsed_request",
+              "type": "object"
+            },
+            {
+              "name": "resultados_agentes",
+              "type": "object"
+            },
+            {
+              "name": "errores",
+              "type": "array"
+            }
+          ]
+        }
+      },
+      "id": "c1c529c1-ecc2-4846-a3fc-1cbae11e25ba",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const ctx = $input.first().json;\nconst prompt = `Eres el Redactor de Cierre de Retail Content Factory (AG-ORQ).\nRedacta una respuesta clara, profesional y lista para enviar por WhatsApp (usa *negritas* de WhatsApp y viñetas breves, máximo 900 caracteres) consolidando los resultados de la ejecución.\n\n- ID de ejecución: ${ctx.execution_id}\n- Perfil de negocio: ${ctx.business_profile_id || 'BP-001'}\n- Solicitud original: ${ctx.texto_original || ''}\n- Solicitud estructurada: ${JSON.stringify(ctx.parsed_request || {})}\n- Resultados de agentes ejecutados: ${JSON.stringify(ctx.resultados_agentes || {})}\n- Incidencias/Errores: ${JSON.stringify(ctx.errores || [])}\n\nDevuelve únicamente el texto final del mensaje para el usuario.`;\n\nreturn [{\n  json: {\n    ...ctx,\n    gemini_prompt: prompt\n  }\n}];"
+      },
+      "id": "5b043d49-909b-475b-b90c-36328b6a5f66",
+      "name": "Preparar Prompt Redactor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: $json.gemini_prompt }] }], generationConfig: { temperature: 0.4 } }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "fb4442ed-ce50-48f4-8bf3-8978569a78b0",
+      "name": "Gemini Redactor Cierre",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const ctx = $('Preparar Prompt Redactor').first().json;\nconst llmResp = $input.first().json;\n\nlet mensajeFinal = llmResp?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';\n\nif (!mensajeFinal) {\n  const req = ctx.parsed_request || {};\n  const agentesKeys = Object.keys(ctx.resultados_agentes || {});\n  const resumenAgentes = agentesKeys.length > 0\n    ? agentesKeys.map((k) => `• *${k}:* procesado correctamente`).join('\\n')\n    : '• *Planificación base:* estructura de campaña preparada';\n\n  mensajeFinal = `✅ *Solicitud procesada (${ctx.execution_id})*\\n\\n`\n    + `*Objetivo:* ${req.objetivo_comercial || ctx.texto_original || 'Campaña promocional'}\\n`\n    + (req.oferta_o_descuento ? `*Oferta:* ${req.oferta_o_descuento}\\n` : '')\n    + `*Vigencia:* ${req.vigencia || 'Por definir'}\\n\\n`\n    + `*Detalle de ejecución:*\\n${resumenAgentes}\\n\\n`\n    + `_Retail Content Factory · ${ctx.business_profile_id || 'BP-001'}_`;\n}\n\nreturn [{\n  json: {\n    execution_id: ctx.execution_id,\n    remitente: ctx.remitente,\n    business_profile_id: ctx.business_profile_id || 'BP-001',\n    tipo: 'resultado',\n    mensaje_final: mensajeFinal,\n    datos: {\n      mensaje: mensajeFinal,\n      resumen: mensajeFinal,\n      business_profile_id: ctx.business_profile_id || 'BP-001'\n    }\n  }\n}];"
+      },
+      "id": "0b96224a-58b3-4502-a052-ff2fac555d90",
+      "name": "Formatear Mensaje Cierre",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        300
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Preparar Prompt Redactor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Prompt Redactor": {
+      "main": [
+        [
+          {
+            "node": "Gemini Redactor Cierre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Redactor Cierre": {
+      "main": [
+        [
+          {
+            "node": "Formatear Mensaje Cierre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "773fd657-dc77-43ce-8999-d4a96bc2ba6f",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "id": "4a5f58e0-b033-4c6d-be77-80c4279812dc",
+  "tags": []
+}
