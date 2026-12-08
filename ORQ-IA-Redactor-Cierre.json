@@ -6,95 +6,158 @@
         "workflowInputs": {
           "values": [
             {
-              "name": "execution_id",
-              "type": "string"
+              "name": "execution_id"
             },
             {
-              "name": "remitente",
-              "type": "string"
+              "name": "destinatario"
             },
             {
-              "name": "business_profile_id",
-              "type": "string"
+              "name": "tipo"
             },
             {
-              "name": "texto_original",
-              "type": "string"
-            },
-            {
-              "name": "parsed_request",
+              "name": "datos",
               "type": "object"
-            },
-            {
-              "name": "resultados_agentes",
-              "type": "object"
-            },
-            {
-              "name": "errores",
-              "type": "array"
             }
           ]
         }
       },
-      "id": "c1c529c1-ecc2-4846-a3fc-1cbae11e25ba",
-      "name": "When Executed by Another Workflow",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
-      "typeVersion": 1.1,
+      "typeVersion": 1.2,
       "position": [
-        240,
-        300
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "language": "javaScript",
-        "jsCode": "const ctx = $input.first().json;\nconst prompt = `Eres el Redactor de Cierre de Retail Content Factory (AG-ORQ).\nRedacta una respuesta clara, profesional y lista para enviar por WhatsApp (usa *negritas* de WhatsApp y viñetas breves, máximo 900 caracteres) consolidando los resultados de la ejecución.\n\n- ID de ejecución: ${ctx.execution_id}\n- Perfil de negocio: ${ctx.business_profile_id || 'BP-001'}\n- Solicitud original: ${ctx.texto_original || ''}\n- Solicitud estructurada: ${JSON.stringify(ctx.parsed_request || {})}\n- Resultados de agentes ejecutados: ${JSON.stringify(ctx.resultados_agentes || {})}\n- Incidencias/Errores: ${JSON.stringify(ctx.errores || [])}\n\nDevuelve únicamente el texto final del mensaje para el usuario.`;\n\nreturn [{\n  json: {\n    ...ctx,\n    gemini_prompt: prompt\n  }\n}];"
-      },
-      "id": "5b043d49-909b-475b-b90c-36328b6a5f66",
-      "name": "Preparar Prompt Redactor",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        480,
-        300
-      ]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: $json.gemini_prompt }] }], generationConfig: { temperature: 0.4 } }) }}",
-        "options": {
-          "timeout": 20000
-        }
-      },
-      "id": "fb4442ed-ce50-48f4-8bf3-8978569a78b0",
-      "name": "Gemini Redactor Cierre",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        720,
-        300
+        0,
+        0
       ],
-      "onError": "continueRegularOutput"
+      "id": "78310ca2-5638-46c3-b185-8e79a7bc2d6f",
+      "name": "When Executed by Another Workflow"
     },
     {
       "parameters": {
-        "mode": "runOnceForAllItems",
-        "language": "javaScript",
-        "jsCode": "const ctx = $('Preparar Prompt Redactor').first().json;\nconst llmResp = $input.first().json;\n\nlet mensajeFinal = llmResp?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';\n\nif (!mensajeFinal) {\n  const req = ctx.parsed_request || {};\n  const agentesKeys = Object.keys(ctx.resultados_agentes || {});\n  const resumenAgentes = agentesKeys.length > 0\n    ? agentesKeys.map((k) => `• *${k}:* procesado correctamente`).join('\\n')\n    : '• *Planificación base:* estructura de campaña preparada';\n\n  mensajeFinal = `✅ *Solicitud procesada (${ctx.execution_id})*\\n\\n`\n    + `*Objetivo:* ${req.objetivo_comercial || ctx.texto_original || 'Campaña promocional'}\\n`\n    + (req.oferta_o_descuento ? `*Oferta:* ${req.oferta_o_descuento}\\n` : '')\n    + `*Vigencia:* ${req.vigencia || 'Por definir'}\\n\\n`\n    + `*Detalle de ejecución:*\\n${resumenAgentes}\\n\\n`\n    + `_Retail Content Factory · ${ctx.business_profile_id || 'BP-001'}_`;\n}\n\nreturn [{\n  json: {\n    execution_id: ctx.execution_id,\n    remitente: ctx.remitente,\n    business_profile_id: ctx.business_profile_id || 'BP-001',\n    tipo: 'resultado',\n    mensaje_final: mensajeFinal,\n    datos: {\n      mensaje: mensajeFinal,\n      resumen: mensajeFinal,\n      business_profile_id: ctx.business_profile_id || 'BP-001'\n    }\n  }\n}];"
+        "promptType": "define",
+        "text": "=Redacta el mensaje final de WhatsApp según el siguiente resultado de ejecución:\n\n<execution_result>\nTipo de cierre: {{ $json.tipo }}\nDatos: {{ JSON.stringify($json.datos) }}\n</execution_result>",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "Eres el redactor oficial de respuestas al usuario del Agente Orquestador (AG-ORQ). Redacta un mensaje breve, claro y cordial para WhatsApp (máximo 4-5 líneas) basado ÚNICAMENTE en los datos de <execution_result>.  REGLAS ANTI-ALUCINACIÓN: 1. Si tipo es \"publicado\": confirma la publicación e incluye LITERALMENTE el valor de permalink sin alterarlo. 2. Si tipo es \"escalamiento\": explica que la pieza no superó las validaciones tras 2 intentos de corrección, resume los hallazgos técnicos recibidos e informa que pasó a revisión humana sin publicarse. 3. Si tipo es \"error\": informa que hubo una falla técnica controlada y que el caso quedó registrado, sin exponer detalles internos. 4. Prohibido inventar enlaces, porcentajes, productos o fechas que no estén en <execution_result>."
+            }
+          ]
+        },
+        "batching": {}
       },
-      "id": "0b96224a-58b3-4502-a052-ff2fac555d90",
-      "name": "Formatear Mensaje Cierre",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
       "position": [
-        960,
-        300
-      ]
+        224,
+        0
+      ],
+      "id": "cb0d3147-6fe6-4f49-831f-147481043573",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        112,
+        208
+      ],
+      "id": "a8ba3953-267b-4352-a625-c342df87ad88",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "KgjKcJLOh1cdA36G",
+          "name": "Gemini ORQ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"texto_personalizado\": { \"type\": \"string\" }\n  },\n  \"required\": [\"texto_personalizado\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        368,
+        208
+      ],
+      "id": "6315e1f4-17f9-4542-ad9c-b9af29439763",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "3EZzYy1j7cEBslq7",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/3EZzYy1j7cEBslq7",
+          "cachedResultName": "WA-Salida · Mensajes al usuario (AG-ORQ)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "execution_id": "={{ $('When Executed by Another Workflow').item.json.execution_id }}",
+            "destinatario": "={{ $('When Executed by Another Workflow').item.json.destinatario }}",
+            "tipo": "={{ $('When Executed by Another Workflow').item.json.tipo }}",
+            "datos": "={{\n  {\n    \"texto_personalizado\": $json.output.texto_personalizado,\n    \"permalink\": $('When Executed by Another Workflow').item.json.datos?.permalink || null,\n    \"motivo\": $('When Executed by Another Workflow').item.json.datos?.motivo || null\n  }\n}}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "destinatario",
+              "displayName": "destinatario",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "tipo",
+              "displayName": "tipo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "datos",
+              "displayName": "datos",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        592,
+        0
+      ],
+      "id": "933c1a03-95af-458a-a20e-b6d078a3b5b2",
+      "name": "Call 'WA-Salida · Mensajes al usuario (AG-ORQ)'"
     }
   ],
   "pinData": {},
@@ -103,29 +166,40 @@
       "main": [
         [
           {
-            "node": "Preparar Prompt Redactor",
+            "node": "Basic LLM Chain",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Preparar Prompt Redactor": {
-      "main": [
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
         [
           {
-            "node": "Gemini Redactor Cierre",
-            "type": "main",
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
             "index": 0
           }
         ]
       ]
     },
-    "Gemini Redactor Cierre": {
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
       "main": [
         [
           {
-            "node": "Formatear Mensaje Cierre",
+            "node": "Call 'WA-Salida · Mensajes al usuario (AG-ORQ)'",
             "type": "main",
             "index": 0
           }
@@ -135,12 +209,15 @@
   },
   "active": false,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate"
   },
-  "versionId": "773fd657-dc77-43ce-8999-d4a96bc2ba6f",
+  "versionId": "30e5f32d-1d9d-4c4a-96af-8b75e097f77b",
   "meta": {
-    "templateCredsSetupCompleted": false
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b9e635543e4e56e3fee5dbc37555a189735454f2976d94d40091b8bf36abb8bf"
   },
-  "id": "4a5f58e0-b033-4c6d-be77-80c4279812dc",
+  "nodeGroups": [],
+  "id": "CjfqDNTgmMw1V2IP",
   "tags": []
 }

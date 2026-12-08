@@ -1,0 +1,416 @@
+{
+  "name": "ORQ-IA-Ciclo-Correcion",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "execution_id"
+            },
+            {
+              "name": "remitente"
+            },
+            {
+              "name": "iteration",
+              "type": "number"
+            },
+            {
+              "name": "aud_output",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "8b113c7e-8015-40cb-8402-23dc90361f9a",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst currentIteration = Number(input.iteration || 1);\nconst MAX_CORRECTIONS = 2; // Iteración 1 = inicial, 2 = corr 1, 3 = corr 2\nconst aud = input.aud_output || {};\nconst veredicto = aud.veredicto; // 'APROBADO' | 'RECHAZADO'\n\nif (veredicto === 'APROBADO') {\n  return [{\n    json: {\n      next_action: 'PROCEED_TO_PUB',\n      target_agent: 'AG-PUB',\n      iteration: currentIteration,\n      approval_id: aud.approval_id,\n      content_hash: aud.content_hash,\n      hallazgos_resumen: ''\n    }\n  }];\n}\n\nif (currentIteration > MAX_CORRECTIONS) {\n  const hallazgosResumen = (aud.hallazgos || [])\n    .map((h, i) => `${i + 1}. ${typeof h === 'string' ? h : JSON.stringify(h)}`)\n    .join('\\n');\n\n  return [{\n    json: {\n      next_action: 'ESCALATE_HUMAN',\n      target_agent: 'HUMAN_REVIEW',\n      iteration: currentIteration,\n      motivo: `Límite de ${MAX_CORRECTIONS} correcciones alcanzado tras rechazo de AG-AUD.`,\n      hallazgos_resumen: hallazgosResumen,\n      last_return_to: aud.return_to || 'AG-COP'\n    }\n  }];\n}\n\nconst validTargets = ['AG-EST', 'AG-BOR', 'AG-COP'];\nconst returnTo = validTargets.includes(aud.return_to) ? aud.return_to : 'AG-COP';\n\nreturn [{\n  json: {\n    next_action: 'RETRY_AGENT',\n    target_agent: returnTo,\n    next_iteration: currentIteration + 1,\n    correction_payload: {\n      previous_verdict: 'RECHAZADO',\n      score: aud.score ?? null,\n      hallazgos: aud.hallazgos || [],\n      checks_fallidos: (aud.checks || []).filter(c => c.resultado !== 'OK' && c.resultado !== true)\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "4af9b6e9-dd6a-4b7e-9044-ffdbb6ab529b",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.next_action }}",
+                    "rightValue": "PROCEED_TO_PUB",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "583d9fe7-d332-4db3-acfe-b41a70471bc9"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "7907ba8a-75b5-464d-89f6-a70b192ad026",
+                    "leftValue": "={{ $json.next_action }}",
+                    "rightValue": "RETRY_AGENT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "0b481155-3536-4291-8d9a-53f31a7f62b9",
+                    "leftValue": "={{ $json.next_action }}",
+                    "rightValue": "ESCALATE_HUMAN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "903f524c-bac1-4256-bbb1-80794b141dc8",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "value": "orq",
+          "mode": "list",
+          "cachedResultName": "orq"
+        },
+        "table": {
+          "__rl": true,
+          "value": "escalamientos",
+          "mode": "list",
+          "cachedResultName": "escalamientos"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "resuelto": false,
+            "execution_id": "={{ $('When Executed by Another Workflow').item.json.execution_id }}",
+            "motivo": "={{ $json.motivo }}",
+            "hallazgos": "={{ $('When Executed by Another Workflow').item.json.aud_output.hallazgos || [] }}",
+            "notificado_a": "={{ $('When Executed by Another Workflow').item.json.remitente }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hallazgos",
+              "displayName": "hallazgos",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notificado_a",
+              "displayName": "notificado_a",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resuelto",
+              "displayName": "resuelto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "creado_en",
+              "displayName": "creado_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        624,
+        192
+      ],
+      "id": "d053ee23-e194-4247-b199-4985ed00ca74",
+      "name": "Insert rows in a table",
+      "credentials": {
+        "postgres": {
+          "id": "CvSVwNXg3IDAqzXw",
+          "name": "Supabase ORQ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE orq.ejecuciones\n   SET estado = 'escalada',\n       finalizada_en = now(),\n       error_code = 'MAX_RETRIES_EXCEEDED',\n       error_message = $2\n WHERE execution_id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $('When Executed by Another Workflow').item.json.execution_id, $('Code in JavaScript').item.json.motivo ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        848,
+        192
+      ],
+      "id": "77ab2b03-60b4-45f3-a180-a0e96caaa20a",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "CvSVwNXg3IDAqzXw",
+          "name": "Supabase ORQ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "CjfqDNTgmMw1V2IP",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/CjfqDNTgmMw1V2IP",
+          "cachedResultName": "ORQ-IA-Redactor-Cierre"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "execution_id": "={{ $('When Executed by Another Workflow').item.json.execution_id }}",
+            "destinatario": "={{ $('When Executed by Another Workflow').item.json.remitente }}",
+            "tipo": "escalamiento",
+            "datos": "={{ { \"motivo\": $('Code in JavaScript').item.json.motivo, \"hallazgos_resumen\": $('Code in JavaScript').item.json.hallazgos_resumen } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "destinatario",
+              "displayName": "destinatario",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "tipo",
+              "displayName": "tipo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "datos",
+              "displayName": "datos",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1072,
+        192
+      ],
+      "id": "ce76a432-a985-4876-9262-0d3382a072b7",
+      "name": "Call 'ORQ-IA-Redactor-Cierre'"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [],
+        [],
+        [
+          {
+            "node": "Insert rows in a table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert rows in a table": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Call 'ORQ-IA-Redactor-Cierre'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "b24aacf3-8a11-46e7-805c-73fd6c7f2789",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b9e635543e4e56e3fee5dbc37555a189735454f2976d94d40091b8bf36abb8bf"
+  },
+  "nodeGroups": [],
+  "id": "1GvZBRORmW9er6jl",
+  "tags": []
+}

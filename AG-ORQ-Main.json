@@ -6,44 +6,39 @@
         "workflowInputs": {
           "values": [
             {
-              "name": "execution_id",
-              "type": "string"
+              "name": "execution_id"
             },
             {
-              "name": "wa_message_id",
-              "type": "string"
+              "name": "wa_message_id"
             },
             {
-              "name": "remitente",
-              "type": "string"
+              "name": "remitente"
             },
             {
-              "name": "texto",
-              "type": "string"
+              "name": "texto"
             },
             {
-              "name": "business_profile_id",
-              "type": "string"
+              "name": "business_profile_id"
             }
           ]
         }
       },
-      "id": "f44bb7c3-7d88-43be-984a-257eea76ecd4",
+      "id": "907088a4-4413-4160-a098-77ec779bf2d5",
       "name": "When Executed by Another Workflow",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
-        200,
-        340
+        -1920,
+        224
       ]
     },
     {
       "parameters": {
-        "source": "database",
         "workflowId": {
           "__rl": true,
-          "value": "",
+          "value": "KW0FaZHUm5GJyxrl",
           "mode": "list",
+          "cachedResultUrl": "/workflow/KW0FaZHUm5GJyxrl",
           "cachedResultName": "ORQ-IA-Parser-Guardrail"
         },
         "workflowInputs": {
@@ -52,8 +47,8 @@
             "execution_id": "={{ $json.execution_id }}",
             "wa_message_id": "={{ $json.wa_message_id }}",
             "remitente": "={{ $json.remitente }}",
-            "texto": "={{ $json.solicitud_original || $json.texto }}",
-            "business_profile_id": "={{ $json.business_profile_id || 'BP-001' }}"
+            "texto": "={{ $json.texto }}",
+            "business_profile_id": "={{ $json.business_profile_id }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -110,13 +105,13 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "b0187098-0685-4a37-9fed-222fbeba3a40",
+      "id": "14dbf774-ce56-4d8f-995b-00e32a39c56e",
       "name": "Call 'ORQ-IA-Parser-Guardrail'",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        440,
-        340
+        -1680,
+        224
       ]
     },
     {
@@ -125,16 +120,17 @@
           "options": {
             "caseSensitive": true,
             "leftValue": "",
-            "typeValidation": "strict"
+            "typeValidation": "strict",
+            "version": 2
           },
           "conditions": [
             {
               "id": "28e10d17-6672-431c-8a81-685c0bbe6a9a",
-              "leftValue": "={{ $json.valido !== false && $json.parsed_request?.valido !== false }}",
+              "leftValue": "={{ $json.parsed_request }}",
               "rightValue": true,
               "operator": {
-                "type": "boolean",
-                "operation": "true",
+                "type": "object",
+                "operation": "notEmpty",
                 "singleValue": true
               }
             }
@@ -143,129 +139,32 @@
         },
         "options": {}
       },
-      "id": "1c016992-91e7-418a-ab44-afcc0d7ab030",
+      "id": "32bdca82-490c-40b9-b893-921654450ecf",
       "name": "¿Solicitud válida?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        680,
-        340
+        -1440,
+        224
       ]
     },
     {
       "parameters": {
-        "operation": "executeQuery",
-        "query": "UPDATE orq.ejecuciones\nSET estado = 'en_proceso',\n    business_profile_id = COALESCE(business_profile_id, $2)\nWHERE execution_id = $1;",
-        "options": {
-          "queryReplacement": "={{ [$('When Executed by Another Workflow').first().json.execution_id, $json.parsed_request?.business_profile_id || $('When Executed by Another Workflow').first().json.business_profile_id || 'BP-001'] }}"
-        }
+        "jsCode": "const parserData = $('¿Agente disponible? (F2)').first().json;\nconst triggerData = $('When Executed by Another Workflow').first().json;\nconst agentes = $input.all().map(i => i.json);\n\nreturn [{\n  json: {\n    execution_id: parserData.execution_id,\n    remitente: triggerData.remitente,\n    business_profile_id: parserData.parsed_request.business_profile_id || triggerData.business_profile_id || 'BP-001',\n    parsed_request: parserData.parsed_request,\n    agentes_pipeline: agentes,\n    paso_actual: 1,\n    iteration: 1,\n    outputs_agentes: {},\n    correction_payload: null\n  }\n}];"
       },
-      "id": "2a617bba-0785-48d1-8d7a-1986f17da0f7",
-      "name": "Actualizar ejecución en_proceso",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.5,
-      "position": [
-        920,
-        220
-      ],
-      "credentials": {
-        "postgres": {
-          "id": "supabase-orq-cred",
-          "name": "SUPABASE-ORQ"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "SELECT agent_id, nombre, equipo, orden_paso, endpoint_invoke, endpoint_health, version, contract_version, estado, timeout_ms, max_reintentos, ultimo_health\nFROM orq.agentes\nWHERE estado = 'activo'\nORDER BY orden_paso ASC;",
-        "options": {}
-      },
-      "id": "52a79276-0140-4948-a104-bec821c87446",
-      "name": "Execute a SQL query",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.5,
-      "position": [
-        1160,
-        220
-      ],
-      "alwaysOutputData": true,
-      "credentials": {
-        "postgres": {
-          "id": "supabase-orq-cred",
-          "name": "SUPABASE-ORQ"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "language": "javaScript",
-        "jsCode": "const parserData = $(\"Call 'ORQ-IA-Parser-Guardrail'\").first().json;\nconst triggerData = $('When Executed by Another Workflow').first().json;\nconst agentes = $input.all().map(i => i.json).filter(a => a && a.agent_id);\n\nreturn [{\n  json: {\n    execution_id: parserData.execution_id,\n    remitente: triggerData.remitente,\n    business_profile_id: parserData.parsed_request?.business_profile_id || triggerData.business_profile_id || 'BP-001',\n    parsed_request: parserData.parsed_request,\n    texto_original: triggerData.solicitud_original || triggerData.texto,\n    agentes: agentes,\n    paso_actual: 0,\n    resultados_agentes: {},\n    errores: []\n  }\n}];"
-      },
-      "id": "a8852b41-e800-4b8a-b101-48d27ed5a01e",
+      "id": "38f00f16-9cb8-4cda-b7e8-8c20c3ca679a",
       "name": "inicializar contexto",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1400,
-        220
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "language": "javaScript",
-        "jsCode": "const ctx = $input.first().json;\nconst agentes = Array.isArray(ctx.agentes) ? ctx.agentes : [];\n\nif (agentes.length === 0) {\n  return [{\n    json: {\n      ...ctx,\n      tiene_agente: false,\n      agent: null\n    }\n  }];\n}\n\nreturn agentes.map((agent, idx) => ({\n  json: {\n    execution_id: ctx.execution_id,\n    remitente: ctx.remitente,\n    business_profile_id: ctx.business_profile_id,\n    parsed_request: ctx.parsed_request,\n    texto_original: ctx.texto_original,\n    paso_index: idx + 1,\n    tiene_agente: Boolean(agent.endpoint_invoke),\n    agent\n  }\n}));"
-      },
-      "id": "a2734935-ae0b-4c7e-912d-245360c0f9df",
-      "name": "Desplegar agentes activos",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1640,
-        220
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict"
-          },
-          "conditions": [
-            {
-              "id": "9e6a29c8-db8a-4c18-b61b-3d4f490443aa",
-              "leftValue": "={{ $json.tiene_agente }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "919fb95a-87f9-47de-a79c-4d8273c3d2b3",
-      "name": "¿Hay agentes activos?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        1880,
-        220
+        -944,
+        112
       ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $json.agent.endpoint_invoke }}",
+        "url": "={{ $json.agente_actual.endpoint_url }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ execution_id: $json.execution_id, business_profile_id: $json.business_profile_id, contract_version: $json.agent.contract_version || '1.0', parsed_request: $json.parsed_request, texto_original: $json.texto_original }) }}",
@@ -273,252 +172,15 @@
           "timeout": "={{ $json.agent.timeout_ms || 30000 }}"
         }
       },
-      "id": "c378f2c9-8215-460e-946e-6705dd8349c1",
+      "id": "c09fa573-9d00-40be-8391-dfb24b058b39",
       "name": "Invocar Agente (HTTP)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2120,
-        120
+        -224,
+        80
       ],
       "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "INSERT INTO orq.traza_pasos (execution_id, agent_id, orden_paso, estado, detalle)\nVALUES ($1, $2, $3, $4, $5::jsonb);",
-        "options": {
-          "queryReplacement": "={{ [$('Desplegar agentes activos').item.json.execution_id, $('Desplegar agentes activos').item.json.agent.agent_id, $('Desplegar agentes activos').item.json.agent.orden_paso || 1, $json.error ? 'error' : 'ok', JSON.stringify($json)] }}"
-        }
-      },
-      "id": "76916a80-0a92-452a-ae3b-2bffa2949d10",
-      "name": "Registrar traza paso",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.5,
-      "position": [
-        2360,
-        120
-      ],
-      "credentials": {
-        "postgres": {
-          "id": "supabase-orq-cred",
-          "name": "SUPABASE-ORQ"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "language": "javaScript",
-        "jsCode": "const ctx = $('inicializar contexto').first().json;\nconst items = $input.all().map(i => i.json);\nconst resultados_agentes = {};\nconst errores = [];\n\nitems.forEach((item, idx) => {\n  if (item.tiene_agente === false) return;\n  const agentMeta = $('Desplegar agentes activos').all()[idx]?.json?.agent || {};\n  const key = agentMeta.nombre || agentMeta.agent_id || `agente_${idx + 1}`;\n  if (item.error) {\n    errores.push({ agente: key, error: item.error });\n  } else {\n    resultados_agentes[key] = item;\n  }\n});\n\nreturn [{\n  json: {\n    execution_id: ctx.execution_id,\n    remitente: ctx.remitente,\n    business_profile_id: ctx.business_profile_id,\n    texto_original: ctx.texto_original,\n    parsed_request: ctx.parsed_request,\n    resultados_agentes,\n    errores\n  }\n}];"
-      },
-      "id": "68d2ba1f-5fde-4849-8ece-9d1d34f55a03",
-      "name": "Consolidar resultados",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        2620,
-        220
-      ]
-    },
-    {
-      "parameters": {
-        "source": "database",
-        "workflowId": {
-          "__rl": true,
-          "value": "",
-          "mode": "list",
-          "cachedResultName": "ORQ-IA-Redactor-Cierre"
-        },
-        "workflowInputs": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "execution_id": "={{ $json.execution_id }}",
-            "remitente": "={{ $json.remitente }}",
-            "business_profile_id": "={{ $json.business_profile_id }}",
-            "texto_original": "={{ $json.texto_original }}",
-            "parsed_request": "={{ $json.parsed_request }}",
-            "resultados_agentes": "={{ $json.resultados_agentes }}",
-            "errores": "={{ $json.errores }}"
-          },
-          "matchingColumns": [],
-          "schema": [
-            {
-              "id": "execution_id",
-              "displayName": "execution_id",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string"
-            },
-            {
-              "id": "remitente",
-              "displayName": "remitente",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string"
-            },
-            {
-              "id": "business_profile_id",
-              "displayName": "business_profile_id",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string"
-            },
-            {
-              "id": "texto_original",
-              "displayName": "texto_original",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string"
-            },
-            {
-              "id": "parsed_request",
-              "displayName": "parsed_request",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "object"
-            },
-            {
-              "id": "resultados_agentes",
-              "displayName": "resultados_agentes",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "object"
-            },
-            {
-              "id": "errores",
-              "displayName": "errores",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "array"
-            }
-          ],
-          "attemptToConvertTypes": false,
-          "convertFieldsToString": true
-        },
-        "options": {
-          "waitForSubWorkflow": true
-        }
-      },
-      "id": "f9beb44f-54aa-4ed8-b22d-82e75fc5e715",
-      "name": "Call 'ORQ-IA-Redactor-Cierre'",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
-      "position": [
-        2860,
-        220
-      ]
-    },
-    {
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "UPDATE orq.ejecuciones\nSET estado = 'completada'\nWHERE execution_id = $1;",
-        "options": {
-          "queryReplacement": "={{ [$json.execution_id] }}"
-        }
-      },
-      "id": "e6c37d8a-ae37-446d-8da1-7a8cec965a8b",
-      "name": "Finalizar ejecución en BD",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.5,
-      "position": [
-        3100,
-        220
-      ],
-      "credentials": {
-        "postgres": {
-          "id": "supabase-orq-cred",
-          "name": "SUPABASE-ORQ"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "source": "database",
-        "workflowId": {
-          "__rl": true,
-          "value": "",
-          "mode": "list",
-          "cachedResultName": "WA-Salida · Mensajes al usuario (AG-ORQ)"
-        },
-        "workflowInputs": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "execution_id": "={{ $('Call \\'ORQ-IA-Redactor-Cierre\\'').first().json.execution_id }}",
-            "destinatario": "={{ $('Call \\'ORQ-IA-Redactor-Cierre\\'').first().json.remitente }}",
-            "tipo": "={{ $('Call \\'ORQ-IA-Redactor-Cierre\\'').first().json.tipo || 'resultado' }}",
-            "datos": "={{ $('Call \\'ORQ-IA-Redactor-Cierre\\'').first().json.datos || { mensaje: $('Call \\'ORQ-IA-Redactor-Cierre\\'').first().json.mensaje_final } }}"
-          },
-          "matchingColumns": [],
-          "schema": [
-            {
-              "id": "execution_id",
-              "displayName": "execution_id",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string"
-            },
-            {
-              "id": "destinatario",
-              "displayName": "destinatario",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string"
-            },
-            {
-              "id": "tipo",
-              "displayName": "tipo",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string"
-            },
-            {
-              "id": "datos",
-              "displayName": "datos",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "object"
-            }
-          ],
-          "attemptToConvertTypes": false,
-          "convertFieldsToString": true
-        },
-        "options": {
-          "waitForSubWorkflow": true
-        }
-      },
-      "id": "d25179ff-5033-4765-81cc-d79f9acbc07a",
-      "name": "Enviar respuesta por WA-Salida",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
-      "position": [
-        3340,
-        220
-      ]
     },
     {
       "parameters": {
@@ -528,38 +190,323 @@
           "queryReplacement": "={{ [$json.execution_id] }}"
         }
       },
-      "id": "4c5d6e91-03a9-4d06-a3c3-f74686db92a2",
+      "id": "128a21ac-0fbf-4826-9b36-92930930c4fb",
       "name": "Marcar rechazo Guardrail",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        920,
-        480
+        -1200,
+        368
       ],
       "credentials": {
         "postgres": {
-          "id": "supabase-orq-cred",
-          "name": "SUPABASE-ORQ"
+          "id": "CvSVwNXg3IDAqzXw",
+          "name": "Supabase ORQ"
         }
       },
       "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "source": "database",
         "workflowId": {
           "__rl": true,
           "value": "",
           "mode": "list",
           "cachedResultName": "WA-Salida · Mensajes al usuario (AG-ORQ)"
         },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "45020468-c30d-41d1-9be5-fbe0c25412e8",
+      "name": "Notificar rechazo por WA-Salida",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        -960,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT agent_id, nombre, endpoint_url, timeout_ms, max_reintentos, orden_paso, estado\nFROM orq.registro_agentes\nWHERE orden_paso IS NOT NULL\nORDER BY orden_paso ASC;",
+        "options": {
+          "queryReplacement": "={{ [$('When Executed by Another Workflow').first().json.execution_id, $json.parsed_request?.business_profile_id || $('When Executed by Another Workflow').first().json.business_profile_id || 'BP-001'] }}"
+        }
+      },
+      "id": "a25ada09-36db-42cd-85bb-98c99fa7165d",
+      "name": "Obtener Pipeline Activo",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -1200,
+        112
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "CvSVwNXg3IDAqzXw",
+          "name": "Supabase ORQ"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const state = $input.first().json;\nconst agente = state.agentes_pipeline.find(a => Number(a.orden_paso) === Number(state.paso_actual));\n\nif (!agente) {\n  throw new Error(`No se encontró agente configurado para el orden_paso ${state.paso_actual}`);\n}\n\nconst disponible = agente.estado === 'activo' && Boolean(agente.endpoint_url);\n\nconst payload = {\n  execution_id: state.execution_id,\n  business_profile_id: state.business_profile_id,\n  iteration: state.iteration,\n  parsed_request: state.parsed_request,\n  contexto_previo: state.outputs_agentes,\n  correction_payload: state.correction_payload\n};\n\nreturn [{\n  json: {\n    ...state,\n    agente_actual: agente,\n    agente_disponible: disponible,\n    request_payload: payload\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -720,
+        112
+      ],
+      "id": "84e9d16e-a6cc-4e13-b77c-c72c8037e371",
+      "name": "Preparar paso actual"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "0e5e6328-af66-4792-befa-a0dfd7aa8da3",
+              "leftValue": "={{ $json.agente_disponible }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -512,
+        112
+      ],
+      "id": "495aa977-81be-4c5d-b37d-7507d44e7943",
+      "name": "¿Agente disponible? (F2)"
+    },
+    {
+      "parameters": {
+        "jsCode": "const state = $('Preparar Paso Actual').first().json;\nconst resp = $input.first().json;\n\nconst hasHttpError = Boolean(resp.error);\nconst isInvalidContract = !resp || typeof resp !== 'object' || Object.keys(resp).length === 0 || resp.status === 'error';\n\nif (hasHttpError || isInvalidContract) {\n  const errorCode = hasHttpError ? 'AGENT_TIMEOUT_OR_HTTP_ERROR' : 'INVALID_CONTRACT_F6';\n  const errorMsg = resp.error?.message || resp.message || `Respuesta inválida o timeout en ${state.agente_actual.agent_id}`;\n\n  return [{\n    json: {\n      ...state,\n      paso_ok: false,\n      error_code: errorCode,\n      error_message: errorMsg,\n      agente_output: resp\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    ...state,\n    paso_ok: true,\n    error_code: null,\n    error_message: null,\n    agente_output: resp,\n    outputs_agentes: {\n      ...state.outputs_agentes,\n      [state.agente_actual.agent_id]: resp\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        80
+      ],
+      "id": "74673c42-c70a-4e93-90dd-6e1093efc6ef",
+      "name": "Evaluar Respuesta y Contrato (F6)"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO orq.traza_pasos (\n  execution_id, paso, iteration, intento, agent_id, agent_version,\n  input_recibido, input_hash, fuentes_consultadas, output_generado, warnings,\n  estado, error, agente_siguiente, iniciado_en, finalizado_en\n)\nVALUES (\n  $1, $2, $3, 1, $4, $5,\n  $6::jsonb, md5($6::text), '[]'::jsonb, $7::jsonb, '[]'::jsonb,\n  $8, $9, $10, now(), now()\n)\nON CONFLICT (execution_id, paso, iteration, intento)\nDO UPDATE SET\n  output_generado = EXCLUDED.output_generado,\n  estado = EXCLUDED.estado,\n  error = EXCLUDED.error,\n  agente_siguiente = EXCLUDED.agente_siguiente,\n  finalizado_en = now()\nRETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [   $('Evaluar Respuesta y Contrato (F6)').first().json.execution_id,   $('Evaluar Respuesta y Contrato (F6)').first().json.agente_actual.orden_paso,   $('Evaluar Respuesta y Contrato (F6)').first().json.iteration,   $('Evaluar Respuesta y Contrato (F6)').first().json.agente_actual.agent_id,   $('Evaluar Respuesta y Contrato (F6)').first().json.agente_actual.version || '0.1.0',   JSON.stringify($('Evaluar Respuesta y Contrato (F6)').first().json.request_payload),   JSON.stringify($('Evaluar Respuesta y Contrato (F6)').first().json.agente_output),   $('Evaluar Respuesta y Contrato (F6)').first().json.paso_ok ? 'completed' : 'failed',   $('Evaluar Respuesta y Contrato (F6)').first().json.error_message,   $('Evaluar Respuesta y Contrato (F6)').first().json.paso_ok ? 'NEXT' : 'ABORT' ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        208,
+        80
+      ],
+      "id": "3f89ce8d-1000-48f8-a834-8271d38a0e45",
+      "name": "Registrar Traza del Paso",
+      "credentials": {
+        "postgres": {
+          "id": "CvSVwNXg3IDAqzXw",
+          "name": "Supabase ORQ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "530e297b-7c78-4137-ba81-b6b429a29626",
+              "leftValue": "={{ $('Evaluar Respuesta y Contrato (F6)').first().json.paso_ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        432,
+        80
+      ],
+      "id": "c11cfc5f-e528-41d4-b88a-25b51c389feb",
+      "name": "¿Paso exitoso?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE orq.ejecuciones\n   SET estado = 'fallida',\n       finalizada_en = now(),\n       error_code = $2,\n       error_message = $3\n WHERE execution_id = $1;",
+        "options": {
+          "queryReplacement": "={{ [   $('Evaluar Respuesta y Contrato (F6)').first().json.execution_id,   $('Evaluar Respuesta y Contrato (F6)').first().json.error_code,   $('Evaluar Respuesta y Contrato (F6)').first().json.error_message ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        656,
+        176
+      ],
+      "id": "91da36f2-3478-42d1-803f-311d5b59b462",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "CvSVwNXg3IDAqzXw",
+          "name": "Supabase ORQ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Evaluar Respuesta y Contrato (F6)').first().json.agente_actual.agent_id }}",
+                    "rightValue": "AG-AUD",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "dfd47221-e862-4994-955e-968922b6896b"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "e8327132-6e16-4fc8-8468-a248c75ec742",
+                    "leftValue": "={{ $('Evaluar Respuesta y Contrato (F6)').first().json.agente_actual.agent_id }}",
+                    "rightValue": "AG-PUB",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        656,
+        -16
+      ],
+      "id": "336fa642-00ca-46c7-8d9b-ee1e97caced9",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "jsCode": "const state = $('Evaluar Respuesta y Contrato (F6)').first().json;\nreturn [{\n  json: {\n    ...state,\n    paso_actual: Number(state.paso_actual) + 1,\n    correction_payload: null\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        208
+      ],
+      "id": "3b789c38-0c7f-44df-8384-639fe227720b",
+      "name": "Avanzar Siguiente Paso"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE orq.ejecuciones SET estado = 'publicada', finalizada_en = now() WHERE execution_id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Evaluar Respuesta y Contrato (F6)').first().json.execution_id ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1104,
+        64
+      ],
+      "id": "7d5a6d9b-e0a3-47a6-b37a-82db827d375d",
+      "name": "Execute a SQL query1",
+      "credentials": {
+        "postgres": {
+          "id": "CvSVwNXg3IDAqzXw",
+          "name": "Supabase ORQ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "CjfqDNTgmMw1V2IP",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/CjfqDNTgmMw1V2IP",
+          "cachedResultName": "ORQ-IA-Redactor-Cierre"
+        },
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "execution_id": "={{ $('Call \\'ORQ-IA-Parser-Guardrail\\'').first().json.execution_id }}",
-            "destinatario": "={{ $('Call \\'ORQ-IA-Parser-Guardrail\\'').first().json.remitente }}",
-            "tipo": "aclaracion",
-            "datos": "={{ { mensaje: $('Call \\'ORQ-IA-Parser-Guardrail\\'').first().json.motivo_rechazo || 'Tu solicitud no pudo procesarse por políticas de validación.' } }}"
+            "execution_id": "={{ $('Evaluar Respuesta y Contrato (F6)').first().json.execution_id }}",
+            "destinatario": "={{ $('Evaluar Respuesta y Contrato (F6)').first().json.remitente }}",
+            "tipo": "publicado",
+            "datos": "={{\n  {\n    \"permalink\": $('Evaluar Respuesta y Contrato (F6)').first().json.agente_output?.permalink || null\n  }\n}}"
           },
           "matchingColumns": [],
           "schema": [
@@ -570,7 +517,8 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string"
+              "type": "string",
+              "removed": false
             },
             {
               "id": "destinatario",
@@ -579,7 +527,8 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string"
+              "type": "string",
+              "removed": false
             },
             {
               "id": "tipo",
@@ -588,7 +537,8 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string"
+              "type": "string",
+              "removed": false
             },
             {
               "id": "datos",
@@ -597,27 +547,187 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "object"
+              "type": "object",
+              "removed": false
             }
           ],
           "attemptToConvertTypes": false,
           "convertFieldsToString": true
         },
-        "options": {
-          "waitForSubWorkflow": true
-        }
+        "options": {}
       },
-      "id": "82ebe884-da0e-404f-a865-351949c34bb1",
-      "name": "Notificar rechazo por WA-Salida",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
+      "typeVersion": 1.4,
       "position": [
-        1160,
-        480
-      ]
+        1328,
+        64
+      ],
+      "id": "b96f5671-197b-46b5-9684-03fb6e37e214",
+      "name": "Call 'ORQ-IA-Redactor-Cierre'1"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "1GvZBRORmW9er6jl",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/1GvZBRORmW9er6jl",
+          "cachedResultName": "ORQ-IA-Ciclo-Correcion"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "execution_id": "={{ $('Evaluar Respuesta y Contrato (F6)').first().json.execution_id }}",
+            "remitente": "={{ $('Evaluar Respuesta y Contrato (F6)').first().json.remitente }}",
+            "iteration": "={{ $('Evaluar Respuesta y Contrato (F6)').first().json.iteration }}",
+            "aud_output": "={{ $('Evaluar Respuesta y Contrato (F6)').first().json.agente_output }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "remitente",
+              "displayName": "remitente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "iteration",
+              "displayName": "iteration",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "aud_output",
+              "displayName": "aud_output",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        880,
+        -128
+      ],
+      "id": "20be1c3b-4519-4368-b891-e67395e25460",
+      "name": "Call 'ORQ-IA-Ciclo-Correcion'"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.next_action }}",
+                    "rightValue": "PROCEED_TO_PUB",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "cb8b9a71-bf5c-49dc-80c3-c33afc4a3b52"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "e0f06226-768b-4b26-aa74-877013b3ba69",
+                    "leftValue": "={{ $json.next_action }}",
+                    "rightValue": "RETRY_AGENT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1104,
+        -128
+      ],
+      "id": "795f1961-b650-4466-b71c-b0e4a66875ad",
+      "name": "Switch1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const state = $('Evaluar Respuesta y Contrato (F6)').first().json;\nconst dec = $input.first().json;\nconst target = state.agentes_pipeline.find(a => a.agent_id === dec.target_agent);\n\nreturn [{\n  json: {\n    ...state,\n    paso_actual: target ? Number(target.orden_paso) : Number(state.paso_actual) - 1,\n    iteration: dec.next_iteration,\n    correction_payload: dec.correction_payload\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        -432
+      ],
+      "id": "d11c42f4-c9e8-4d62-9d4d-dcbe2e3558e9",
+      "name": "Code in JavaScript"
     }
   ],
-  "pinData": {},
+  "pinData": {
+    "When Executed by Another Workflow": [
+      {
+        "json": {
+          "execution_id": "EXE-0001",
+          "wa_message_id": "wamid.e2e.001",
+          "remitente": "+584120000000",
+          "texto": "Quiero promocionar el 20% de descuento este fin de semana",
+          "business_profile_id": "BP-001"
+        }
+      }
+    ]
+  },
   "connections": {
     "When Executed by Another Workflow": {
       "main": [
@@ -645,7 +755,7 @@
       "main": [
         [
           {
-            "node": "Actualizar ejecución en_proceso",
+            "node": "Obtener Pipeline Activo",
             "type": "main",
             "index": 0
           }
@@ -659,62 +769,11 @@
         ]
       ]
     },
-    "Actualizar ejecución en_proceso": {
-      "main": [
-        [
-          {
-            "node": "Execute a SQL query",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Execute a SQL query": {
-      "main": [
-        [
-          {
-            "node": "inicializar contexto",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "inicializar contexto": {
       "main": [
         [
           {
-            "node": "Desplegar agentes activos",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Desplegar agentes activos": {
-      "main": [
-        [
-          {
-            "node": "¿Hay agentes activos?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "¿Hay agentes activos?": {
-      "main": [
-        [
-          {
-            "node": "Invocar Agente (HTTP)",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Consolidar resultados",
+            "node": "Preparar paso actual",
             "type": "main",
             "index": 0
           }
@@ -725,51 +784,7 @@
       "main": [
         [
           {
-            "node": "Registrar traza paso",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Registrar traza paso": {
-      "main": [
-        [
-          {
-            "node": "Consolidar resultados",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Consolidar resultados": {
-      "main": [
-        [
-          {
-            "node": "Call 'ORQ-IA-Redactor-Cierre'",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Call 'ORQ-IA-Redactor-Cierre'": {
-      "main": [
-        [
-          {
-            "node": "Finalizar ejecución en BD",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Finalizar ejecución en BD": {
-      "main": [
-        [
-          {
-            "node": "Enviar respuesta por WA-Salida",
+            "node": "Evaluar Respuesta y Contrato (F6)",
             "type": "main",
             "index": 0
           }
@@ -786,16 +801,184 @@
           }
         ]
       ]
+    },
+    "Obtener Pipeline Activo": {
+      "main": [
+        [
+          {
+            "node": "inicializar contexto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar paso actual": {
+      "main": [
+        [
+          {
+            "node": "¿Agente disponible? (F2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Agente disponible? (F2)": {
+      "main": [
+        [
+          {
+            "node": "Invocar Agente (HTTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluar Respuesta y Contrato (F6)": {
+      "main": [
+        [
+          {
+            "node": "Registrar Traza del Paso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar Traza del Paso": {
+      "main": [
+        [
+          {
+            "node": "¿Paso exitoso?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Paso exitoso?": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        []
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Call 'ORQ-IA-Ciclo-Correcion'",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execute a SQL query1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avanzar Siguiente Paso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avanzar Siguiente Paso": {
+      "main": [
+        [
+          {
+            "node": "Preparar paso actual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query1": {
+      "main": [
+        [
+          {
+            "node": "Call 'ORQ-IA-Redactor-Cierre'1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'ORQ-IA-Ciclo-Correcion'": {
+      "main": [
+        [
+          {
+            "node": "Switch1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch1": {
+      "main": [
+        [
+          {
+            "node": "Avanzar Siguiente Paso",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Preparar paso actual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate"
   },
-  "versionId": "a296cfd9-5a87-49af-a22d-90ecb8807643",
+  "versionId": "3709420e-e54f-438a-9254-c986bc1fca84",
   "meta": {
-    "templateCredsSetupCompleted": false
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b9e635543e4e56e3fee5dbc37555a189735454f2976d94d40091b8bf36abb8bf"
   },
-  "id": "c83fdd0f-de00-4c3f-8aa0-c55a8b8c7b58",
+  "nodeGroups": [],
+  "id": "cyczJg6bsXAB0E9a",
   "tags": []
 }
