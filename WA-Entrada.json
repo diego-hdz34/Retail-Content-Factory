@@ -1,5 +1,6 @@
 {
   "name": "WA-Entrada · Canal WhatsApp (AG-ORQ)",
+  "id": "1aUKR8QNGqaLOnhi",
   "settings": {
     "executionOrder": "v1"
   },
@@ -150,7 +151,18 @@
       "main": [
         [
           {
-            "node": "Entrega al motor ORQ (pendiente Arturo)",
+            "node": "Preparar paquete ORQ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar paquete ORQ": {
+      "main": [
+        [
+          {
+            "node": "Call 'AG-ORQ-Main'",
             "type": "main",
             "index": 0
           }
@@ -183,7 +195,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## WA-Entrada · canal WhatsApp (AG-ORQ)\n1. Normaliza el mensaje y descarta avisos de estado.\n2. Valida el número contra orq.numeros_autorizados.\n3. Registra con orq.fn_registrar_mensaje (idempotencia F9).\n4. Responde recibido / aclaracion / no_autorizado a través de WA-Salida.\n5. Entrega execution_id + texto al motor de Arturo.\n\nCredenciales: SUPABASE-ORQ, WhatsApp Trigger AG-ORQ.",
+        "content": "## WA-Entrada · canal WhatsApp (AG-ORQ)\n1. Normaliza el mensaje y descarta avisos de estado.\n2. Valida el número contra orq.numeros_autorizados.\n3. Registra con orq.fn_registrar_mensaje (idempotencia F9).\n4. Responde recibido / aclaracion / no_autorizado a través de WA-Salida.\n5. Entrega execution_id + texto al motor AG-ORQ-Main (asíncrono).\n\nCredenciales: Supabase ORQ, WhatsApp Trigger AG-ORQ.",
         "height": 240,
         "width": 520
       },
@@ -250,8 +262,8 @@
       ],
       "credentials": {
         "postgres": {
-          "id": "",
-          "name": "SUPABASE-ORQ"
+          "id": "CvSVwNXg3IDAqzXw",
+          "name": "Supabase ORQ"
         }
       }
     },
@@ -307,8 +319,8 @@
       ],
       "credentials": {
         "postgres": {
-          "id": "",
-          "name": "SUPABASE-ORQ"
+          "id": "CvSVwNXg3IDAqzXw",
+          "name": "Supabase ORQ"
         }
       }
     },
@@ -423,15 +435,15 @@
       ],
       "credentials": {
         "postgres": {
-          "id": "",
-          "name": "SUPABASE-ORQ"
+          "id": "CvSVwNXg3IDAqzXw",
+          "name": "Supabase ORQ"
         }
       }
     },
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const n = $('Normalizar mensaje').item.json;\nconst exe = $('Registrar mensaje (fn_registrar_mensaje)').item.json.execution_id;\nreturn { json: {\n  execution_id: exe,\n  destinatario: n.remitente,\n  tipo: 'aclaracion',\n  // WA-Salida arma el texto final con esta pregunta y el código de la ejecución\n  pregunta: 'Recibí tu mensaje, pero por ahora solo puedo procesar solicitudes escritas. ¿Me la envías en texto?',\n}};"
+        "jsCode": "const n = $('Normalizar mensaje').item.json;\nconst exe = $('Registrar mensaje (fn_registrar_mensaje)').item.json.execution_id;\nreturn { json: {\n  execution_id: exe,\n  destinatario: n.remitente,\n  tipo: 'aclaracion',\n  pregunta: 'Recibí tu mensaje, pero por ahora solo puedo procesar solicitudes escritas. ¿Me la envías en texto?',\n}};"
       },
       "id": "ef3a11c7-04fc-40ee-8a88-f2b0b0cb4d01",
       "name": "Respuesta: aclaracion",
@@ -445,7 +457,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const n = $('Normalizar mensaje').item.json;\nreturn { json: {\n  execution_id: null,               // no se crea ejecución para números no autorizados\n  destinatario: n.remitente,\n  tipo: 'no_autorizado',\n  texto: 'Hola. Este número no está autorizado para enviar solicitudes a este sistema. Si crees que es un error, contacta al equipo del proyecto.',\n}};"
+        "jsCode": "const n = $('Normalizar mensaje').item.json;\nreturn { json: {\n  execution_id: null,\n  destinatario: n.remitente,\n  tipo: 'no_autorizado',\n  texto: 'Hola. Este número no está autorizado para enviar solicitudes a este sistema. Si crees que es un error, contacta al equipo del proyecto.',\n}};"
       },
       "id": "365e1e55-1e67-4d6b-a875-c4fce1cd2d48",
       "name": "Respuesta: no_autorizado",
@@ -503,14 +515,56 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Paquete que WA-Entrada entrega al motor del orquestador.\n// Cuando exista el workflow de Arturo, este nodo se reemplaza por \"Execute Workflow\".\nconst n = $('Normalizar mensaje').item.json;\nreturn { json: {\n  execution_id: $('Respuesta lista').item.json.execution_id,\n  wa_message_id: n.wa_message_id,\n  remitente: n.remitente,\n  solicitud_original: n.texto,\n  recibido_en: n.recibido_en,\n}};"
+        "jsCode": "const n = $('Normalizar mensaje').item.json;\nreturn { json: {\n  execution_id: $('Respuesta lista').item.json.execution_id,\n  wa_message_id: n.wa_message_id,\n  remitente: n.remitente,\n  texto: n.texto,\n  business_profile_id: 'BP-001',\n  recibido_en: n.recibido_en,\n}};"
       },
       "id": "805cd891-3365-4ebb-b7e8-5b601258699a",
-      "name": "Entrega al motor ORQ (pendiente Arturo)",
+      "name": "Preparar paquete ORQ",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         2688,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "cyczJg6bsXAB0E9a",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/cyczJg6bsXAB0E9a",
+          "cachedResultName": "AG-ORQ-Main"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "execution_id": "={{ $json.execution_id }}",
+            "wa_message_id": "={{ $json.wa_message_id }}",
+            "remitente": "={{ $json.remitente }}",
+            "texto": "={{ $json.texto }}",
+            "business_profile_id": "={{ $json.business_profile_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "execution_id", "displayName": "execution_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "wa_message_id", "displayName": "wa_message_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "remitente", "displayName": "remitente", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "texto", "displayName": "texto", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "business_profile_id", "displayName": "business_profile_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "f4c1a901-88b2-4e4b-b1a0-112233445566",
+      "name": "Call 'AG-ORQ-Main'",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2912,
         384
       ]
     },
@@ -533,7 +587,7 @@
           "__rl": true,
           "cachedResultName": "WA-Salida · Mensajes al usuario (AG-ORQ)",
           "mode": "list",
-          "value": "NvsgxorlDCIu2BFD"
+          "value": "3EZzYy1j7cEBslq7"
         },
         "workflowInputs": {
           "attemptToConvertTypes": false,
